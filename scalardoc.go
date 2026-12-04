@@ -623,6 +623,7 @@ type ScalarDocNewProjectParams struct {
 	BitbucketRepository param.Field[ScalarDocNewProjectParamsBitbucketRepository] `json:"bitbucketRepository"`
 	Blank               param.Field[bool]                                         `json:"blank"`
 	GithubRepository    param.Field[ScalarDocNewProjectParamsGithubRepository]    `json:"githubRepository"`
+	GitlabRepository    param.Field[ScalarDocNewProjectParamsGitlabRepository]    `json:"gitlabRepository"`
 	IsPrivate           param.Field[bool]                                         `json:"isPrivate"`
 	Slug                param.Field[string]                                       `json:"slug"`
 }
@@ -637,11 +638,12 @@ const (
 	ScalarDocNewProjectParamsProviderForgejo   ScalarDocNewProjectParamsProvider = "forgejo"
 	ScalarDocNewProjectParamsProviderGithub    ScalarDocNewProjectParamsProvider = "github"
 	ScalarDocNewProjectParamsProviderBitbucket ScalarDocNewProjectParamsProvider = "bitbucket"
+	ScalarDocNewProjectParamsProviderGitlab    ScalarDocNewProjectParamsProvider = "gitlab"
 )
 
 func (r ScalarDocNewProjectParamsProvider) IsKnown() bool {
 	switch r {
-	case ScalarDocNewProjectParamsProviderForgejo, ScalarDocNewProjectParamsProviderGithub, ScalarDocNewProjectParamsProviderBitbucket:
+	case ScalarDocNewProjectParamsProviderForgejo, ScalarDocNewProjectParamsProviderGithub, ScalarDocNewProjectParamsProviderBitbucket, ScalarDocNewProjectParamsProviderGitlab:
 		return true
 	}
 	return false
@@ -662,6 +664,14 @@ type ScalarDocNewProjectParamsBitbucketRepository struct {
 }
 
 func (r ScalarDocNewProjectParamsBitbucketRepository) MarshalJSON() (data []byte, err error) {
+	return apijson.MarshalRoot(r)
+}
+
+type ScalarDocNewProjectParamsGitlabRepository struct {
+	ID param.Field[int64] `json:"id" api:"required"`
+}
+
+func (r ScalarDocNewProjectParamsGitlabRepository) MarshalJSON() (data []byte, err error) {
 	return apijson.MarshalRoot(r)
 }
 

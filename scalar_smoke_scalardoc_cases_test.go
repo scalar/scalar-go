@@ -122,6 +122,9 @@ func TestScalarSmokeScalarDocService(t *testing.T) {
 					InstallationID: sdk.F[int64](84),
 					RepoID:         sdk.F[int64](123456789),
 				}),
+				GitlabRepository: sdk.F[sdk.ScalarDocNewProjectParamsGitlabRepository](sdk.ScalarDocNewProjectParamsGitlabRepository{
+					ID: sdk.F[int64](278964),
+				}),
 				IsPrivate: sdk.F[bool](false),
 				Slug:      sdk.F[string]("acme-docs"),
 			})
