@@ -452,6 +452,7 @@ type GithubProject struct {
 	UID                   string                  `json:"uid" api:"required"`
 	UpdatedAt             int64                   `json:"updatedAt" api:"required"`
 	UserInfoHookURL       string                  `json:"userInfoHookUrl" api:"required"`
+	PrivacyRevision       string                  `json:"privacyRevision" format:"uuid"`
 	Repository            GithubProjectRepository `json:"repository" api:"nullable"`
 	TypesenseID           float64                 `json:"typesenseId"`
 	UserInfoHookSecretUID string                  `json:"userInfoHookSecretUid" api:"nullable"`
@@ -478,6 +479,7 @@ type githubProjectJSON struct {
 	UID                   apijson.Field
 	UpdatedAt             apijson.Field
 	UserInfoHookURL       apijson.Field
+	PrivacyRevision       apijson.Field
 	Repository            apijson.Field
 	TypesenseID           apijson.Field
 	UserInfoHookSecretUID apijson.Field
@@ -534,19 +536,21 @@ func (r docsProjectJSON) RawJSON() string {
 }
 
 type ActiveDeployment struct {
-	Domain      string               `json:"domain" api:"required"`
-	PublishedAt int64                `json:"publishedAt" api:"required"`
-	UID         string               `json:"uid" api:"required"`
-	JSON        activeDeploymentJSON `json:"-"`
+	Domain                 string               `json:"domain" api:"required"`
+	PublishedAt            int64                `json:"publishedAt" api:"required"`
+	UID                    string               `json:"uid" api:"required"`
+	SearchForAgentsEnabled bool                 `json:"searchForAgentsEnabled"`
+	JSON                   activeDeploymentJSON `json:"-"`
 }
 
 // activeDeploymentJSON contains the JSON metadata for the struct [ActiveDeployment]
 type activeDeploymentJSON struct {
-	Domain      apijson.Field
-	PublishedAt apijson.Field
-	UID         apijson.Field
-	raw         string
-	ExtraFields map[string]apijson.Field
+	Domain                 apijson.Field
+	PublishedAt            apijson.Field
+	UID                    apijson.Field
+	SearchForAgentsEnabled apijson.Field
+	raw                    string
+	ExtraFields            map[string]apijson.Field
 }
 
 func (r *ActiveDeployment) UnmarshalJSON(data []byte) (err error) {
