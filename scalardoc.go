@@ -454,6 +454,7 @@ type GithubProject struct {
 	UserInfoHookURL       string                  `json:"userInfoHookUrl" api:"required"`
 	PrivacyRevision       string                  `json:"privacyRevision" format:"uuid"`
 	Repository            GithubProjectRepository `json:"repository" api:"nullable"`
+	SignInExpirySeconds   int64                   `json:"signInExpirySeconds" api:"nullable"`
 	TypesenseID           float64                 `json:"typesenseId"`
 	UserInfoHookSecretUID string                  `json:"userInfoHookSecretUid" api:"nullable"`
 	JSON                  githubProjectJSON       `json:"-"`
@@ -481,6 +482,7 @@ type githubProjectJSON struct {
 	UserInfoHookURL       apijson.Field
 	PrivacyRevision       apijson.Field
 	Repository            apijson.Field
+	SignInExpirySeconds   apijson.Field
 	TypesenseID           apijson.Field
 	UserInfoHookSecretUID apijson.Field
 	raw                   string
