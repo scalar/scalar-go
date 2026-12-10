@@ -158,7 +158,8 @@ func NewRequestConfig(ctx context.Context, method string, u string, body interfa
 		if params != "" {
 			parsed, err := url.Parse(u)
 			if err != nil {
-				return nil, err
+				// The parse error quotes the URL, credentials included.
+				return nil, redact.URLError(err)
 			}
 			if parsed.RawQuery != "" {
 				parsed.RawQuery = parsed.RawQuery + "&" + params
@@ -191,7 +192,8 @@ func NewRequestConfig(ctx context.Context, method string, u string, body interfa
 
 	req, err := http.NewRequestWithContext(ctx, method, u, nil)
 	if err != nil {
-		return nil, err
+		// A URL that does not parse is quoted in the error, credentials included.
+		return nil, redact.URLError(err)
 	}
 	if reader != nil {
 		req.Header.Set("Content-Type", contentType)
@@ -671,7 +673,8 @@ func (cfg *RequestConfig) Execute() (err error) {
 
 	cfg.Request.URL, err = cfg.BaseURL.Parse(strings.TrimLeft(cfg.Request.URL.String(), "/"))
 	if err != nil {
-		return err
+		// The parse error quotes the URL, credentials included.
+		return redact.URLError(err)
 	}
 	// A path that resolves to an absolute URL (one passed to the raw `Client.Get`, or a path
 	// parameter that starts with `scheme:`) would send the client's credentials to whatever
@@ -1085,7 +1088,8 @@ func WithDefaultBaseURL(baseURL string) RequestOption {
 	u, err := url.Parse(baseURL)
 	return RequestOptionFunc(func(r *RequestConfig) error {
 		if err != nil {
-			return err
+			// The parse error quotes the URL, credentials included.
+			return redact.URLError(err)
 		}
 		r.DefaultBaseURL = u
 		return nil
