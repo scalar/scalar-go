@@ -1,5 +1,25 @@
 # Changelog
 
+## [0.8.0](https://github.com/scalar/scalar-go/compare/v0.7.0...v0.8.0) (2026-12-10)
+
+
+### ⚠ BREAKING CHANGES
+
+* **api:** request-shape ScalarDocPublishProjectParams.commitSha — untyped in after, typed in the other (review: direction-dependent; read the hunk)
+
+### Features
+
+* **api:** add response-shape `GET v1/guides→[].signInExpirySeconds` ([b8780f6](https://github.com/scalar/scalar-go/commit/b8780f6ecb2437d733244b3ea8ee1256dfe877d5))
+* **api:** update request-shape ScalarDocPublishProjectParams.commitSha ([405af7c](https://github.com/scalar/scalar-go/commit/405af7c9473d2184c42a78e7d43658e38d0a7556))
+* **api:** update SDK surface (2 changes) ([0549961](https://github.com/scalar/scalar-go/commit/054996157ce70329485150c39b1ab525d35e050e))
+* **api:** update SDK surface (3 changes) ([886fd97](https://github.com/scalar/scalar-go/commit/886fd9781011f2bee0a6f207dee7ac53359a3703))
+
+
+### Chores
+
+* **api:** update generated SDK content ([fb7f336](https://github.com/scalar/scalar-go/commit/fb7f33640c9764a1eeb7cf1cddae33d53675e8db))
+* **api:** update generated SDK content ([7ec7861](https://github.com/scalar/scalar-go/commit/7ec78613949ddef5a75b1fce88a9868fb6a9488c))
+
 ## [0.7.0](https://github.com/scalar/scalar-go/compare/v0.6.0...v0.7.0) (2026-11-25)
 
 
