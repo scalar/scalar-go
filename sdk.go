@@ -389,6 +389,8 @@ func (r SdkNewParamsLanguage) IsKnown() bool {
 type SdkUpdateParams struct {
 	APIUID param.Field[string] `json:"apiUid"`
 	// Removed. A request that carries it is refused with a 400.
+	//
+	// Deprecated: this field is deprecated.
 	APIVersion param.Field[interface{}] `json:"apiVersion"`
 	Config     param.Field[string]      `json:"config"`
 	IsPrivate  param.Field[bool]        `json:"isPrivate"`
