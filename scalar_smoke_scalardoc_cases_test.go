@@ -84,7 +84,8 @@ func TestScalarSmokeScalarDocService(t *testing.T) {
 		client := scalarSmokeClient
 		{
 			scalarDoc, err := client.ScalarDocs.ListProjects(context.Background(), sdk.ScalarDocListProjectsParams{
-				Limit: sdk.F[int64](20),
+				Cursor: sdk.F[string]("UakgbKJ5m9gl0JDMbcJqL"),
+				Limit:  sdk.F[int64](20),
 			})
 			if err != nil {
 				panic(err)
@@ -205,6 +206,7 @@ func TestScalarSmokeScalarDocService(t *testing.T) {
 				CommitSha:  sdk.F[interface{}]("0123456789abcdef0123456789abcdef01234567"),
 				ConfigPath: sdk.F[string]("scalar.config.json"),
 				Preview:    sdk.F[bool](false),
+				UploadUID:  sdk.F[string]("x"),
 			})
 			if err != nil {
 				panic(err)

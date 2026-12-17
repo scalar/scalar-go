@@ -38,7 +38,7 @@ func NewSdkService(opts ...option.RequestOption) (r *SdkService) {
 	return
 }
 
-// List every SDK on the team. `targets` are the languages its config declares, which the next build builds. `current` (the version label per language a request without a version serves) and each version label’s `languages`, highest label first, are what is served, and can include a language a later config dropped: a version keeps the languages its builds produced. Also returns the `currentVersion` and `latestVersion` tags.
+// List the SDKs on the team, a page of 50 at a time unless `limit` says otherwise: send the `nextCursor` of a page as `cursor` to get the next one. `namespace` and `slug` narrow the list to the SDKs that have them. `targets` are the languages its config declares, which the next build builds. `current` (the version label per language a request without a version serves) and each version label’s `languages`, highest label first, are what is served, and can include a language a later config dropped: a version keeps the languages its builds produced. Also returns the `currentVersion` and `latestVersion` tags.
 //
 // Parameters:
 //
@@ -125,7 +125,7 @@ func (r *SdkService) Get(ctx context.Context, uid string, opts ...option.Request
 	return res, err
 }
 
-// Update SDK metadata, its linked API, or its JSON-string config. Targets using native GitHub delivery need separate repositories; delivery writes each package at the repository root. Sharing a repository across language targets in this SDK and using reserved promote branches are rejected before config saves.
+// Update SDK metadata, its linked API, or its JSON-string config. Targets using native GitHub delivery need separate repositories; delivery writes each package at the repository root. Sharing a repository across language targets in this SDK and using reserved promote branches are rejected before config saves. A `config` replaces the whole saved one, so send it complete: a language sent without its `destinations`, `promotion` and `publish` is unlinked from its repository, promoted automatically and no longer published.
 //
 // Parameters:
 //
@@ -188,7 +188,7 @@ func (r *SdkService) Delete(ctx context.Context, uid string, opts ...option.Requ
 	return res, err
 }
 
-// Start a build with the SDK's saved config. Every input is optional: `version` is the version of the linked API description to build (default: its latest version), `customCodeRef` the branch, tag or commit each language merges as custom code (default: each language's `scalar-next` branch), and `languages` the languages to build (default: every language the config declares). The response names the version built. A 503 means the custom code could not be read from GitHub and nothing was built; try again.
+// Start a build with the SDK's saved config, or with the `config` sent. Every input is optional: `version` is the version of the linked API description to build (default: its latest version), `customCodeRef` the branch, tag or commit each language merges as custom code (default: each language's `scalar-next` branch), `languages` the languages to build (default: every language the config declares), and `config` a JSON-string config to build once in place of the saved one, without saving it. Git destinations in a sent `config` are ignored: each language keeps the one in the saved config, if any. A language the SDK does not have yet is not built from a sent `config`: add it to the saved config with `updateSdk` first. A successful build of a sent `config` ships like any other: for each language the saved config declares it becomes the version's active build, and unless the saved config sets that language's `promotion` to `manual` it can also become the current build and sync to the linked repository. An SDK whose config comes from a linked git repository refuses `config` with a 403. The response names the version built and `buildUid`, the build's uid in the SDK's history. A 503 means the custom code could not be read from GitHub and nothing was built; try again.
 //
 // Parameters:
 //
@@ -335,7 +335,11 @@ func (r sdkVersionJSON) RawJSON() string {
 }
 
 type SdkListParams struct {
-	Limit param.Field[int64] `query:"limit"`
+	// The `nextCursor` of the previous page, to continue after it.
+	Cursor    param.Field[string] `query:"cursor"`
+	Limit     param.Field[int64]  `query:"limit"`
+	Namespace param.Field[string] `query:"namespace"`
+	Slug      param.Field[string] `query:"slug"`
 }
 
 // URLQuery serializes [SdkListParams]'s query parameters as `url.Values`.
@@ -403,6 +407,7 @@ func (r SdkUpdateParams) MarshalJSON() (data []byte, err error) {
 }
 
 type SdkBuildParams struct {
+	Config        param.Field[string]                   `json:"config"`
 	CustomCodeRef param.Field[string]                   `json:"customCodeRef"`
 	Languages     param.Field[[]SdkBuildParamsLanguage] `json:"languages"`
 	Version       param.Field[string]                   `json:"version"`
@@ -439,15 +444,18 @@ func (r SdkBuildParamsLanguage) IsKnown() bool {
 }
 
 type SdkListResponse struct {
-	Data    []Sdk               `json:"data" api:"required"`
-	HasMore bool                `json:"hasMore" api:"required"`
-	JSON    sdkListResponseJSON `json:"-"`
+	Data    []Sdk `json:"data" api:"required"`
+	HasMore bool  `json:"hasMore" api:"required"`
+	// Send as `cursor` to get the next page. Null when this is the last page.
+	NextCursor string              `json:"nextCursor" api:"required,nullable"`
+	JSON       sdkListResponseJSON `json:"-"`
 }
 
 // sdkListResponseJSON contains the JSON metadata for the struct [SdkListResponse]
 type sdkListResponseJSON struct {
 	Data        apijson.Field
 	HasMore     apijson.Field
+	NextCursor  apijson.Field
 	raw         string
 	ExtraFields map[string]apijson.Field
 }
@@ -461,12 +469,14 @@ func (r sdkListResponseJSON) RawJSON() string {
 }
 
 type SdkBuildResponse struct {
-	Version string               `json:"version" api:"required"`
-	JSON    sdkBuildResponseJSON `json:"-"`
+	BuildUID string               `json:"buildUid" api:"required"`
+	Version  string               `json:"version" api:"required"`
+	JSON     sdkBuildResponseJSON `json:"-"`
 }
 
 // sdkBuildResponseJSON contains the JSON metadata for the struct [SdkBuildResponse]
 type sdkBuildResponseJSON struct {
+	BuildUID    apijson.Field
 	Version     apijson.Field
 	raw         string
 	ExtraFields map[string]apijson.Field

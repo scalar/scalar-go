@@ -122,7 +122,7 @@ func (r *ScalarDocService) PublishGuide(ctx context.Context, slug string, opts .
 	return res, err
 }
 
-// List every docs project on the team.
+// List the docs projects on the team, a page of 50 at a time unless `limit` says otherwise: send the `nextCursor` of a page as `cursor` to get the next one.
 //
 // Parameters:
 //
@@ -273,7 +273,7 @@ func (r *ScalarDocService) DeleteProject(ctx context.Context, slug string, opts 
 	return res, err
 }
 
-// Start a build and deploy. The returned `publishUid` identifies the publish record.
+// Start a build and deploy of the tracked branch, of `commitSha`, or of the archive uploaded as `uploadUid`. The returned `publishUid` identifies the publish record.
 //
 // Parameters:
 //
@@ -612,7 +612,9 @@ func (r ScalarDocNewGuideParams) MarshalJSON() (data []byte, err error) {
 }
 
 type ScalarDocListProjectsParams struct {
-	Limit param.Field[int64] `query:"limit"`
+	// The `nextCursor` of the previous page, to continue after it.
+	Cursor param.Field[string] `query:"cursor"`
+	Limit  param.Field[int64]  `query:"limit"`
 }
 
 // URLQuery serializes [ScalarDocListProjectsParams]'s query parameters as `url.Values`.
@@ -696,9 +698,19 @@ func (r ScalarDocUpdateProjectParams) MarshalJSON() (data []byte, err error) {
 }
 
 type ScalarDocPublishProjectParams struct {
-	CommitSha  param.Field[interface{}] `json:"commitSha"`
-	ConfigPath param.Field[string]      `json:"configPath"`
-	Preview    param.Field[bool]        `json:"preview"`
+	CommitSha param.Field[interface{}] `json:"commitSha"`
+	// The config file to build from, relative to the root of the repository or of the
+	// archive. For a repository it defaults to the path saved in the project's
+	// settings, otherwise to `scalar.config.json`.
+	ConfigPath param.Field[string] `json:"configPath"`
+	Preview    param.Field[bool]   `json:"preview"`
+	// Build the archive of an upload from `createDocsUpload` instead of the
+	// repository. An upload is published once, and sending the same request again
+	// returns the same publish, unless it failed or was cancelled. To publish again,
+	// open a new upload. When Scalar hosts the repository, a production publish also
+	// replaces the content of the tracked branch with the archive, and a preview
+	// leaves the branch alone. Not together with `commitSha`.
+	UploadUID param.Field[string] `json:"uploadUid"`
 }
 
 func (r ScalarDocPublishProjectParams) MarshalJSON() (data []byte, err error) {
@@ -772,15 +784,18 @@ func (r scalarDocPublishGuideResponseJSON) RawJSON() string {
 }
 
 type ScalarDocListProjectsResponse struct {
-	Data    []DocsProject                     `json:"data" api:"required"`
-	HasMore bool                              `json:"hasMore" api:"required"`
-	JSON    scalarDocListProjectsResponseJSON `json:"-"`
+	Data    []DocsProject `json:"data" api:"required"`
+	HasMore bool          `json:"hasMore" api:"required"`
+	// Send as `cursor` to get the next page. Null when this is the last page.
+	NextCursor string                            `json:"nextCursor" api:"required,nullable"`
+	JSON       scalarDocListProjectsResponseJSON `json:"-"`
 }
 
 // scalarDocListProjectsResponseJSON contains the JSON metadata for the struct [ScalarDocListProjectsResponse]
 type scalarDocListProjectsResponseJSON struct {
 	Data        apijson.Field
 	HasMore     apijson.Field
+	NextCursor  apijson.Field
 	raw         string
 	ExtraFields map[string]apijson.Field
 }
