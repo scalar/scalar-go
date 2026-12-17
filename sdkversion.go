@@ -105,6 +105,8 @@ func (r *SdkVersionService) Delete(ctx context.Context, uid string, version stri
 type SdkVersionNewParams struct {
 	Version param.Field[string] `json:"version" api:"required"`
 	// Removed. A request that carries it is refused with a 400.
+	//
+	// Deprecated: this field is deprecated.
 	APIVersion param.Field[interface{}] `json:"apiVersion"`
 }
 

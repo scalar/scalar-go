@@ -122,7 +122,7 @@ func (r *ScalarDocService) PublishGuide(ctx context.Context, slug string, opts .
 	return res, err
 }
 
-// List every docs project on the team.
+// List the docs projects on the team, a page of 50 at a time unless `limit` says otherwise: send the `nextCursor` of a page as `cursor` to get the next one.
 //
 // Parameters:
 //
@@ -273,7 +273,7 @@ func (r *ScalarDocService) DeleteProject(ctx context.Context, slug string, opts 
 	return res, err
 }
 
-// Start a build and deploy. The returned `publishUid` identifies the publish record.
+// Start a build and deploy of the tracked branch, of `commitSha`, or of the archive uploaded as `uploadUid`. The returned `publishUid` identifies the publish record.
 //
 // Parameters:
 //
@@ -452,7 +452,9 @@ type GithubProject struct {
 	UID                   string                  `json:"uid" api:"required"`
 	UpdatedAt             int64                   `json:"updatedAt" api:"required"`
 	UserInfoHookURL       string                  `json:"userInfoHookUrl" api:"required"`
+	PrivacyRevision       string                  `json:"privacyRevision" format:"uuid"`
 	Repository            GithubProjectRepository `json:"repository" api:"nullable"`
+	SignInExpirySeconds   int64                   `json:"signInExpirySeconds" api:"nullable"`
 	TypesenseID           float64                 `json:"typesenseId"`
 	UserInfoHookSecretUID string                  `json:"userInfoHookSecretUid" api:"nullable"`
 	JSON                  githubProjectJSON       `json:"-"`
@@ -478,7 +480,9 @@ type githubProjectJSON struct {
 	UID                   apijson.Field
 	UpdatedAt             apijson.Field
 	UserInfoHookURL       apijson.Field
+	PrivacyRevision       apijson.Field
 	Repository            apijson.Field
+	SignInExpirySeconds   apijson.Field
 	TypesenseID           apijson.Field
 	UserInfoHookSecretUID apijson.Field
 	raw                   string
@@ -534,19 +538,21 @@ func (r docsProjectJSON) RawJSON() string {
 }
 
 type ActiveDeployment struct {
-	Domain      string               `json:"domain" api:"required"`
-	PublishedAt int64                `json:"publishedAt" api:"required"`
-	UID         string               `json:"uid" api:"required"`
-	JSON        activeDeploymentJSON `json:"-"`
+	Domain                 string               `json:"domain" api:"required"`
+	PublishedAt            int64                `json:"publishedAt" api:"required"`
+	UID                    string               `json:"uid" api:"required"`
+	SearchForAgentsEnabled bool                 `json:"searchForAgentsEnabled"`
+	JSON                   activeDeploymentJSON `json:"-"`
 }
 
 // activeDeploymentJSON contains the JSON metadata for the struct [ActiveDeployment]
 type activeDeploymentJSON struct {
-	Domain      apijson.Field
-	PublishedAt apijson.Field
-	UID         apijson.Field
-	raw         string
-	ExtraFields map[string]apijson.Field
+	Domain                 apijson.Field
+	PublishedAt            apijson.Field
+	UID                    apijson.Field
+	SearchForAgentsEnabled apijson.Field
+	raw                    string
+	ExtraFields            map[string]apijson.Field
 }
 
 func (r *ActiveDeployment) UnmarshalJSON(data []byte) (err error) {
@@ -606,7 +612,9 @@ func (r ScalarDocNewGuideParams) MarshalJSON() (data []byte, err error) {
 }
 
 type ScalarDocListProjectsParams struct {
-	Limit param.Field[int64] `query:"limit"`
+	// The `nextCursor` of the previous page, to continue after it.
+	Cursor param.Field[string] `query:"cursor"`
+	Limit  param.Field[int64]  `query:"limit"`
 }
 
 // URLQuery serializes [ScalarDocListProjectsParams]'s query parameters as `url.Values`.
@@ -623,6 +631,7 @@ type ScalarDocNewProjectParams struct {
 	BitbucketRepository param.Field[ScalarDocNewProjectParamsBitbucketRepository] `json:"bitbucketRepository"`
 	Blank               param.Field[bool]                                         `json:"blank"`
 	GithubRepository    param.Field[ScalarDocNewProjectParamsGithubRepository]    `json:"githubRepository"`
+	GitlabRepository    param.Field[ScalarDocNewProjectParamsGitlabRepository]    `json:"gitlabRepository"`
 	IsPrivate           param.Field[bool]                                         `json:"isPrivate"`
 	Slug                param.Field[string]                                       `json:"slug"`
 }
@@ -637,11 +646,12 @@ const (
 	ScalarDocNewProjectParamsProviderForgejo   ScalarDocNewProjectParamsProvider = "forgejo"
 	ScalarDocNewProjectParamsProviderGithub    ScalarDocNewProjectParamsProvider = "github"
 	ScalarDocNewProjectParamsProviderBitbucket ScalarDocNewProjectParamsProvider = "bitbucket"
+	ScalarDocNewProjectParamsProviderGitlab    ScalarDocNewProjectParamsProvider = "gitlab"
 )
 
 func (r ScalarDocNewProjectParamsProvider) IsKnown() bool {
 	switch r {
-	case ScalarDocNewProjectParamsProviderForgejo, ScalarDocNewProjectParamsProviderGithub, ScalarDocNewProjectParamsProviderBitbucket:
+	case ScalarDocNewProjectParamsProviderForgejo, ScalarDocNewProjectParamsProviderGithub, ScalarDocNewProjectParamsProviderBitbucket, ScalarDocNewProjectParamsProviderGitlab:
 		return true
 	}
 	return false
@@ -665,6 +675,14 @@ func (r ScalarDocNewProjectParamsBitbucketRepository) MarshalJSON() (data []byte
 	return apijson.MarshalRoot(r)
 }
 
+type ScalarDocNewProjectParamsGitlabRepository struct {
+	ID param.Field[int64] `json:"id" api:"required"`
+}
+
+func (r ScalarDocNewProjectParamsGitlabRepository) MarshalJSON() (data []byte, err error) {
+	return apijson.MarshalRoot(r)
+}
+
 type ScalarDocUpdateProjectParams struct {
 	AccessGroups     param.Field[[]string]    `json:"accessGroups"`
 	ActiveThemeID    param.Field[string]      `json:"activeThemeId"`
@@ -680,9 +698,19 @@ func (r ScalarDocUpdateProjectParams) MarshalJSON() (data []byte, err error) {
 }
 
 type ScalarDocPublishProjectParams struct {
-	CommitSha  param.Field[string] `json:"commitSha"`
+	CommitSha param.Field[interface{}] `json:"commitSha"`
+	// The config file to build from, relative to the root of the repository or of the
+	// archive. For a repository it defaults to the path saved in the project's
+	// settings, otherwise to `scalar.config.json`.
 	ConfigPath param.Field[string] `json:"configPath"`
 	Preview    param.Field[bool]   `json:"preview"`
+	// Build the archive of an upload from `createDocsUpload` instead of the
+	// repository. An upload is published once, and sending the same request again
+	// returns the same publish, unless it failed or was cancelled. To publish again,
+	// open a new upload. When Scalar hosts the repository, a production publish also
+	// replaces the content of the tracked branch with the archive, and a preview
+	// leaves the branch alone. Not together with `commitSha`.
+	UploadUID param.Field[string] `json:"uploadUid"`
 }
 
 func (r ScalarDocPublishProjectParams) MarshalJSON() (data []byte, err error) {
@@ -756,15 +784,18 @@ func (r scalarDocPublishGuideResponseJSON) RawJSON() string {
 }
 
 type ScalarDocListProjectsResponse struct {
-	Data    []DocsProject                     `json:"data" api:"required"`
-	HasMore bool                              `json:"hasMore" api:"required"`
-	JSON    scalarDocListProjectsResponseJSON `json:"-"`
+	Data    []DocsProject `json:"data" api:"required"`
+	HasMore bool          `json:"hasMore" api:"required"`
+	// Send as `cursor` to get the next page. Null when this is the last page.
+	NextCursor string                            `json:"nextCursor" api:"required,nullable"`
+	JSON       scalarDocListProjectsResponseJSON `json:"-"`
 }
 
 // scalarDocListProjectsResponseJSON contains the JSON metadata for the struct [ScalarDocListProjectsResponse]
 type scalarDocListProjectsResponseJSON struct {
 	Data        apijson.Field
 	HasMore     apijson.Field
+	NextCursor  apijson.Field
 	raw         string
 	ExtraFields map[string]apijson.Field
 }
