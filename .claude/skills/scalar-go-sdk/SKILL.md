@@ -63,7 +63,7 @@ Method names, parameter shapes, and response types are generated from the API de
 
 ## Error handling
 
-Non-success responses return generated API errors. Error objects expose status, headers, response body, and request metadata where the target runtime supports it.
+Non-success responses return generated API errors. Error objects expose status, headers, response body, and request metadata where the target runtime supports it. When a request times out, the call fails with a `*sdk.TimeoutError`, which `errors.As` finds. That covers a timeout the SDK set (`option.WithRequestTimeout`, a configured timeout, or the bound on reading a response body), whose length is its `Duration`, and a timeout the transport reports (connecting, the TLS handshake, or the default HTTP client's 10-minute wait for response headers), whose `Duration` is zero. It unwraps to the failure the timeout caused, so `errors.Is(err, context.DeadlineExceeded)` still matches, as does an `errors.As` to the transport's `*url.Error` when the transport is what failed (a type assertion on the returned error no longer finds it); `TimeoutError` is itself a `net.Error` whose `Timeout()` is true. A cancellation or deadline of your own `context.Context` is returned as the context's error, not as a `TimeoutError`.
 
 ```go
 registry, err := client.Registry.ListAllAPIDocuments(context.Background())
@@ -84,5 +84,5 @@ if err != nil {
 
 ## Reference files
 
-- [README.md](../../../README.md) — full feature tour: client options, request options, retries and timeouts, logging.
+- [README.md](../../../README.md) — full feature tour: client options, request options, retries and timeouts, raw responses, undocumented requests, logging.
 - [api.md](../../../api.md) — complete catalogue of every operation with request and response types.

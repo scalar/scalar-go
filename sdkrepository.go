@@ -32,7 +32,7 @@ func NewSdkRepositoryService(opts ...option.RequestOption) (r *SdkRepositoryServ
 	return
 }
 
-// Link an existing language target to a GitHub repository accessible through the Scalar GitHub App. Requires team edit permission and a paid SDK automation plan. Native delivery writes at the repository root; use a separate repository for each target. Directory fields are unsupported. Linking can immediately sync the current build under automatic promotion; pass promotion: manual to hold it back. If GitHub access is missing, connect GitHub and grant the App access in Scalar Dashboard before retrying.
+// Link an existing language target to a GitHub repository accessible through the Scalar GitHub App. Requires team edit permission and a paid SDK automation plan. Native delivery writes at the repository root; use a separate repository for each target. Directory fields are unsupported. Linking can immediately sync the current build under an automatic policy; pass promotion: manual to hold it back. If GitHub access is missing, connect GitHub and grant the App access in Scalar Dashboard before retrying.
 //
 // Parameters:
 //
@@ -48,7 +48,6 @@ func NewSdkRepositoryService(opts ...option.RequestOption) (r *SdkRepositoryServ
 // Example:
 //
 //	repository, err := client.Sdks.Repositories.Link(context.Background(), "UakgbKJ5m9gl0JDMbcJqL", sdk.SdkRepositoryLinkParams{
-//		BaseBranch:   sdk.F[string]("main"),
 //		Language:     sdk.F[sdk.SdkRepositoryLinkParamsLanguage](sdk.SdkRepositoryLinkParamsLanguage("typescript")),
 //		RepositoryID: sdk.F[int64](123456789),
 //	})
@@ -144,14 +143,16 @@ func (r *SdkRepositoryService) UpdatePublishing(ctx context.Context, uid string,
 }
 
 type SdkRepositoryLinkParams struct {
-	// Release promote branch. Platform-managed branches such as scalar-next and
-	// scalar-generated are reserved.
-	BaseBranch     param.Field[string]                          `json:"baseBranch" api:"required"`
-	Language       param.Field[SdkRepositoryLinkParamsLanguage] `json:"language" api:"required"`
-	RepositoryID   param.Field[int64]                           `json:"repositoryId" api:"required"`
-	PrereleaseType param.Field[string]                          `json:"prereleaseType"`
-	// Controls when a build becomes current and syncs to GitHub. Omit to preserve the
-	// saved policy.
+	Language     param.Field[SdkRepositoryLinkParamsLanguage] `json:"language" api:"required"`
+	RepositoryID param.Field[int64]                           `json:"repositoryId" api:"required"`
+	// Release promote branch, which cannot be a platform-managed one such as
+	// scalar-next or scalar-generated; omit to keep the branch the config declares, or
+	// `main` when it declares none or a platform-managed one.
+	BaseBranch     param.Field[string] `json:"baseBranch"`
+	PrereleaseType param.Field[string] `json:"prereleaseType"`
+	// Controls when a build becomes current and syncs to GitHub. The target follows
+	// the team's production policy unless it sets its own; a value equal to the team's
+	// is not stored. Omit to keep the current setting.
 	Promotion param.Field[SdkRepositoryLinkParamsPromotion] `json:"promotion"`
 }
 

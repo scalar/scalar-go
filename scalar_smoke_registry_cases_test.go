@@ -173,9 +173,10 @@ func TestScalarSmokeRegistryService(t *testing.T) {
 		client := scalarSmokeClient
 		{
 			registry, err := client.Registry.NewAPIDocumentVersion(context.Background(), "acme", "acme-api", sdk.RegistryNewAPIDocumentVersionParams{
-				Document: sdk.F[string]("{\"openapi\":\"3.1.0\",\"info\":{\"title\":\"Acme API\",\"version\":\"1.2.0\"},\"paths\":{}}"),
-				Version:  sdk.F[string]("1.2.0"),
-				Force:    sdk.F[bool](false),
+				Document:  sdk.F[string]("{\"openapi\":\"3.1.0\",\"info\":{\"title\":\"Acme API\",\"version\":\"1.2.0\"},\"paths\":{}}"),
+				Version:   sdk.F[string]("1.2.0"),
+				Force:     sdk.F[bool](false),
+				IsCurrent: sdk.F[bool](true),
 			})
 			if err != nil {
 				panic(err)

@@ -12,6 +12,7 @@ import (
 	"math"
 	"math/rand"
 	"mime"
+	"net"
 	"net/http"
 	"net/url"
 	"reflect"
@@ -158,7 +159,8 @@ func NewRequestConfig(ctx context.Context, method string, u string, body interfa
 		if params != "" {
 			parsed, err := url.Parse(u)
 			if err != nil {
-				return nil, err
+				// The parse error quotes the URL, credentials included.
+				return nil, redact.URLError(err)
 			}
 			if parsed.RawQuery != "" {
 				parsed.RawQuery = parsed.RawQuery + "&" + params
@@ -191,7 +193,8 @@ func NewRequestConfig(ctx context.Context, method string, u string, body interfa
 
 	req, err := http.NewRequestWithContext(ctx, method, u, nil)
 	if err != nil {
-		return nil, err
+		// A URL that does not parse is quoted in the error, credentials included.
+		return nil, redact.URLError(err)
 	}
 	if reader != nil {
 		req.Header.Set("Content-Type", contentType)
@@ -405,6 +408,10 @@ func isBeforeContextDeadline(t time.Time, ctx context.Context) bool {
 type bodyWithTimeout struct {
 	stop func() // stops the time.Timer waiting to cancel the request
 	rc   io.ReadCloser
+	// deadline is set when the attempt's context carries a timeout the SDK set, so a read that
+	// fails because it ran out (a stream or download handed back unread) is reported as an
+	// [apierror.TimeoutError]. Nil when the context is the caller's own or a plain cancel.
+	deadline *sdkDeadline
 }
 
 func (b *bodyWithTimeout) Read(p []byte) (n int, err error) {
@@ -415,13 +422,83 @@ func (b *bodyWithTimeout) Read(p []byte) (n int, err error) {
 	if err == io.EOF {
 		return n, err
 	}
-	return n, err
+	return n, b.deadline.timeoutError(err)
 }
 
 func (b *bodyWithTimeout) Close() error {
 	err := b.rc.Close()
 	b.stop()
 	return err
+}
+
+// sdkDeadline is a timeout the SDK set on an attempt's context, derived from the caller's.
+type sdkDeadline struct {
+	// attempt is the context the timeout is set on.
+	attempt context.Context
+	// caller is the context it was derived from: the caller's own.
+	caller context.Context
+	// after is the timeout.
+	after time.Duration
+}
+
+// timeoutError is err as an [apierror.TimeoutError] when the deadline ran out and the caller's own
+// context is still live, and err as it is otherwise. When both are done, the caller's context is the
+// reason the caller is told, as net/http tells it: their own cancellation or deadline is not the
+// SDK's timeout. A nil deadline (no timeout the SDK set) returns err as it is.
+func (d *sdkDeadline) timeoutError(err error) error {
+	if !d.ranOut() {
+		return err
+	}
+	return sdkTimeoutError(d.after, err)
+}
+
+// ranOut reports whether the timeout ran out while the caller's own context is still live. False
+// for a nil deadline.
+func (d *sdkDeadline) ranOut() bool {
+	return d != nil && d.attempt.Err() == context.DeadlineExceeded && d.caller.Err() == nil
+}
+
+// sdkTimeoutError wraps err, the failure a timeout the SDK set caused, in an
+// [apierror.TimeoutError] for that timeout, unless err already holds one.
+func sdkTimeoutError(after time.Duration, err error) error {
+	var timeoutErr *apierror.TimeoutError
+	if errors.As(err, &timeoutErr) {
+		return err
+	}
+	return &apierror.TimeoutError{Duration: after, Err: err}
+}
+
+// transportTimeoutError is err as an [apierror.TimeoutError] when it is a timeout the transport
+// reported (a [net.Error] whose Timeout is true: a dial or TLS-handshake limit, the wait for response
+// headers, an *http.Client's Timeout, or any other limit under the request) and the caller's own
+// context is still live, and err as it is otherwise. Its Duration is zero: the limit is the
+// transport's, whose length the SDK cannot read back, even when the SDK's own default client set it.
+// A done caller context is the reason the caller is told, as for every other timeout.
+func transportTimeoutError(caller context.Context, err error) error {
+	var netErr net.Error
+	if err == nil || caller.Err() != nil || !errors.As(err, &netErr) || !netErr.Timeout() {
+		return err
+	}
+	return sdkTimeoutError(0, err)
+}
+
+// withoutTimeoutError is err with an [apierror.TimeoutError] at its top replaced by the failure under
+// it, for an error that is joined to the caller's own cancellation: there the caller's context is what
+// ended the call, and a TimeoutError in the chain would read as the SDK's timeout.
+func withoutTimeoutError(err error) error {
+	if timeoutErr, ok := err.(*apierror.TimeoutError); ok {
+		return timeoutErr.Err
+	}
+	return err
+}
+
+// bodyReadTimeoutError is the failure a read that defaultBodyReadTimeout cut short reports: an
+// [apierror.TimeoutError] around the deadline itself. The read's own error is left out: it is only
+// what cutting the read short made of it, a context.Canceled when the bound cancelled the attempt's
+// context or a read on a closed body, and a caller asking errors.Is(err, context.Canceled) must not
+// take the SDK's timeout for their own cancellation.
+func bodyReadTimeoutError() error {
+	return sdkTimeoutError(defaultBodyReadTimeout, fmt.Errorf("the response body was not read within %s: %w", defaultBodyReadTimeout, context.DeadlineExceeded))
 }
 
 // maxRetryAfter is the longest wait a `Retry-After`/`retry-after-ms` header can ask for and be
@@ -671,7 +748,8 @@ func (cfg *RequestConfig) Execute() (err error) {
 
 	cfg.Request.URL, err = cfg.BaseURL.Parse(strings.TrimLeft(cfg.Request.URL.String(), "/"))
 	if err != nil {
-		return err
+		// The parse error quotes the URL, credentials included.
+		return redact.URLError(err)
 	}
 	// A path that resolves to an absolute URL (one passed to the raw `Client.Get`, or a path
 	// parameter that starts with `scheme:`) would send the client's credentials to whatever
@@ -730,10 +808,16 @@ func (cfg *RequestConfig) Execute() (err error) {
 	// gets no context of its own: one handed to a body the caller never closes would stay
 	// registered on the caller's context.
 	var cancel context.CancelFunc
+	// deadline is the current attempt's timeout when the SDK set one: a failure it causes is
+	// reported as an [apierror.TimeoutError], and a deadline or cancellation of the caller's own
+	// context is not.
+	var deadline *sdkDeadline
 	for retryCount := 0; retryCount <= cfg.MaxRetries; retryCount += 1 {
 		ctx := cfg.Request.Context()
+		deadline = nil
 		if cfg.RequestTimeout != time.Duration(0) && isBeforeContextDeadline(time.Now().Add(cfg.RequestTimeout), ctx) {
 			ctx, cancel = context.WithTimeout(ctx, cfg.RequestTimeout)
+			deadline = &sdkDeadline{attempt: ctx, caller: cfg.Request.Context(), after: cfg.RequestTimeout}
 		} else if buffered {
 			ctx, cancel = context.WithCancel(ctx)
 		}
@@ -753,6 +837,21 @@ func (cfg *RequestConfig) Execute() (err error) {
 
 		res, err = handler(req)
 		if ctx != nil && ctx.Err() != nil {
+			// The attempt's own timeout reports what failed when it ran out: the transport's error,
+			// with the URL in it masked, or the deadline itself when the handler returned nothing.
+			// The caller's own cancellation or deadline is returned as it is.
+			if deadline.ranOut() {
+				if err == nil {
+					return sdkTimeoutError(deadline.after, ctx.Err())
+				}
+				return sdkTimeoutError(deadline.after, redact.URLError(err))
+			}
+			// The caller's own context, read directly: when the SDK's deadline fires and the caller
+			// cancels right after, the attempt's context reports the deadline while the caller's
+			// reports the cancellation, which is the reason they are told.
+			if callerErr := cfg.Request.Context().Err(); callerErr != nil {
+				return callerErr
+			}
 			return ctx.Err()
 		}
 		if !shouldRetry(cfg.Request, res) || retryCount >= cfg.MaxRetries {
@@ -802,9 +901,10 @@ func (cfg *RequestConfig) Execute() (err error) {
 
 	// If there was a connection error in the final request or any other transport error,
 	// return that early without trying to coerce into an APIError. The standard client names
-	// the full request URL in it, so its credentials are masked first.
+	// the full request URL in it, so its credentials are masked first. A transport timeout is
+	// reported as an [apierror.TimeoutError] around it.
 	if err != nil {
-		return redact.URLError(err)
+		return transportTimeoutError(cfg.Request.Context(), redact.URLError(err))
 	}
 
 	// The standard client hands back a 307 or 308 it could not follow because the request
@@ -835,12 +935,13 @@ func (cfg *RequestConfig) Execute() (err error) {
 		})
 		defer timer.Stop()
 	}
-	// bodyReadError explains a read the body deadline cut short.
+	// bodyReadError explains a read a timeout the SDK set cut short: the body deadline above, or the
+	// per-attempt timeout, which covers the read of a body held in memory.
 	bodyReadError := func(err error) error {
 		if bodyTimedOut.Load() {
-			return fmt.Errorf("the response body was not read within %s: %w", defaultBodyReadTimeout, err)
+			return bodyReadTimeoutError()
 		}
-		return err
+		return transportTimeoutError(cfg.Request.Context(), deadline.timeoutError(err))
 	}
 
 	if res.StatusCode >= 400 {
@@ -875,7 +976,7 @@ func (cfg *RequestConfig) Execute() (err error) {
 		// cancel func from the context to observe request timeouts.
 		// Put the cancel function in the response body so it can be handled elsewhere.
 		if cancel != nil {
-			res.Body = &bodyWithTimeout{rc: res.Body, stop: cancel}
+			res.Body = &bodyWithTimeout{rc: res.Body, stop: cancel, deadline: deadline}
 			cancel = nil
 		}
 		return nil
@@ -890,7 +991,7 @@ func (cfg *RequestConfig) Execute() (err error) {
 		return nil
 	}
 
-	// If we are not json, return plaintext
+	// A body that is not json goes into a string or []byte destination as-is.
 	contentType := res.Header.Get("content-type")
 	mediaType, _, _ := mime.ParseMediaType(contentType)
 	isJSON := strings.Contains(mediaType, "application/json") || strings.HasSuffix(mediaType, "+json")
@@ -898,18 +999,22 @@ func (cfg *RequestConfig) Execute() (err error) {
 		switch dst := cfg.ResponseBodyInto.(type) {
 		case *string:
 			*dst = string(contents)
+			return nil
 		case **string:
 			tmp := string(contents)
 			*dst = &tmp
+			return nil
 		case *[]byte:
 			*dst = contents
+			return nil
 		case **[]byte:
 			tmp := contents
 			*dst = &tmp
-		default:
-			return fmt.Errorf("expected destination type of 'string' or '[]byte' for responses with content-type '%s' that is not 'application/json'", contentType)
+			return nil
 		}
-		return nil
+		// Any other destination is a struct, slice or map typed from the documented response schema,
+		// and parsing the body as json is the only way to fill one: an API that documents an object
+		// under `text/plain` still sends that object as json text.
 	}
 
 	switch dst := cfg.ResponseBodyInto.(type) {
@@ -928,6 +1033,9 @@ func (cfg *RequestConfig) Execute() (err error) {
 		}
 		err = json.NewDecoder(bytes.NewReader(contents)).Decode(cfg.ResponseBodyInto)
 		if err != nil {
+			if !isJSON {
+				return fmt.Errorf("error parsing response with content-type '%s' as json: %w", contentType, err)
+			}
 			return fmt.Errorf("error parsing response json: %w", err)
 		}
 	}
@@ -1078,7 +1186,8 @@ func WithDefaultBaseURL(baseURL string) RequestOption {
 	u, err := url.Parse(baseURL)
 	return RequestOptionFunc(func(r *RequestConfig) error {
 		if err != nil {
-			return err
+			// The parse error quotes the URL, credentials included.
+			return redact.URLError(err)
 		}
 		r.DefaultBaseURL = u
 		return nil

@@ -29,7 +29,10 @@ func TestScalarSmokeSdkService(t *testing.T) {
 		client := scalarSmokeClient
 		{
 			sdk, err := client.Sdks.List(context.Background(), sdk.SdkListParams{
-				Limit: sdk.F[int64](20),
+				Cursor:    sdk.F[string]("UakgbKJ5m9gl0JDMbcJqL"),
+				Limit:     sdk.F[int64](20),
+				Namespace: sdk.F[string]("acme"),
+				Slug:      sdk.F[string]("acme-api"),
 			})
 			if err != nil {
 				panic(err)
@@ -135,6 +138,7 @@ func TestScalarSmokeSdkService(t *testing.T) {
 		client := scalarSmokeClient
 		{
 			sdk, err := client.Sdks.Build(context.Background(), "UakgbKJ5m9gl0JDMbcJqL", sdk.SdkBuildParams{
+				Config:        sdk.F[string]("{\"targets\":{\"typescript\":{\"packageName\":\"@acme/sdk\"}}}"),
 				CustomCodeRef: sdk.F[string]("scalar-next"),
 				Languages:     sdk.F[[]sdk.SdkBuildParamsLanguage]([]sdk.SdkBuildParamsLanguage{"typescript"}),
 				Version:       sdk.F[string]("1.2.0"),

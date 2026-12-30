@@ -58,7 +58,7 @@ func (r *AuthenticationService) ExchangePersonalToken(ctx context.Context, body 
 	return res, err
 }
 
-// Get the authenticated user, including their available teams and theme.
+// Get the authenticated user, including their available teams and theme, and the team and role this token acts with.
 //
 // Parameters:
 //
@@ -85,15 +85,22 @@ func (r *AuthenticationService) ListCurrentUser(ctx context.Context, opts ...opt
 }
 
 type User struct {
-	ActiveTeamID string        `json:"activeTeamId" api:"required,nullable"`
-	CreatedAt    int64         `json:"createdAt" api:"required"`
-	Email        string        `json:"email" api:"required" format:"email"`
-	HasGithub    bool          `json:"hasGithub" api:"required"`
-	Teams        []TeamSummary `json:"teams" api:"required"`
-	UID          string        `json:"uid" api:"required"`
-	UpdatedAt    int64         `json:"updatedAt" api:"required"`
-	Theme        string        `json:"theme"`
-	JSON         userJSON      `json:"-"`
+	// The team a new sign-in by the user starts in. It can differ from `teamUid`, the
+	// team this token acts in.
+	ActiveTeamID string `json:"activeTeamId" api:"required,nullable"`
+	CreatedAt    int64  `json:"createdAt" api:"required"`
+	Email        string `json:"email" api:"required" format:"email"`
+	HasGithub    bool   `json:"hasGithub" api:"required"`
+	// The team this token acts in.
+	TeamUID   string        `json:"teamUid" api:"required"`
+	Teams     []TeamSummary `json:"teams" api:"required"`
+	UID       string        `json:"uid" api:"required"`
+	UpdatedAt int64         `json:"updatedAt" api:"required"`
+	// The role this token acts with in `teamUid`: the role of the member, lowered to
+	// what the scopes of the token allow.
+	Role  Role     `json:"role"`
+	Theme string   `json:"theme"`
+	JSON  userJSON `json:"-"`
 }
 
 // userJSON contains the JSON metadata for the struct [User]
@@ -102,9 +109,11 @@ type userJSON struct {
 	CreatedAt    apijson.Field
 	Email        apijson.Field
 	HasGithub    apijson.Field
+	TeamUID      apijson.Field
 	Teams        apijson.Field
 	UID          apijson.Field
 	UpdatedAt    apijson.Field
+	Role         apijson.Field
 	Theme        apijson.Field
 	raw          string
 	ExtraFields  map[string]apijson.Field

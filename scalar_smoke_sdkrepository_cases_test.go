@@ -18,7 +18,6 @@ func TestScalarSmokeSdkRepositoryService(t *testing.T) {
 		client := scalarSmokeClient
 		{
 			repository, err := client.Sdks.Repositories.Link(context.Background(), "UakgbKJ5m9gl0JDMbcJqL", sdk.SdkRepositoryLinkParams{
-				BaseBranch:   sdk.F[string]("main"),
 				Language:     sdk.F[sdk.SdkRepositoryLinkParamsLanguage](sdk.SdkRepositoryLinkParamsLanguage("typescript")),
 				RepositoryID: sdk.F[int64](123456789),
 			})
@@ -33,9 +32,9 @@ func TestScalarSmokeSdkRepositoryService(t *testing.T) {
 		client := scalarSmokeClient
 		{
 			repository, err := client.Sdks.Repositories.Link(context.Background(), "UakgbKJ5m9gl0JDMbcJqL", sdk.SdkRepositoryLinkParams{
-				BaseBranch:     sdk.F[string]("main"),
 				Language:       sdk.F[sdk.SdkRepositoryLinkParamsLanguage](sdk.SdkRepositoryLinkParamsLanguage("typescript")),
 				RepositoryID:   sdk.F[int64](123456789),
+				BaseBranch:     sdk.F[string]("main"),
 				PrereleaseType: sdk.F[string]("beta"),
 				Promotion:      sdk.F[sdk.SdkRepositoryLinkParamsPromotion](sdk.SdkRepositoryLinkParamsPromotion("automatic")),
 			})
