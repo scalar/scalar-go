@@ -169,6 +169,7 @@ func TestScalarSmokeScalarDocService(t *testing.T) {
 				IsPrivate:        sdk.F[bool](false),
 				LoginPortalUID:   sdk.F[interface{}]("LakgbKJ5m9gl0JDMbcJqL"),
 				Name:             sdk.F[string]("Acme Documentation"),
+				Promotion:        sdk.F[sdk.ScalarDocUpdateProjectParamsPromotion](sdk.ScalarDocUpdateProjectParamsPromotion("manual")),
 			})
 			if err != nil {
 				panic(err)
