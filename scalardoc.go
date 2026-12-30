@@ -498,18 +498,22 @@ func (r githubProjectJSON) RawJSON() string {
 }
 
 type DocsProject struct {
-	AccessGroups     interface{}     `json:"accessGroups" api:"required"`
-	ActiveThemeID    string          `json:"activeThemeId" api:"required"`
-	AgentEnabled     bool            `json:"agentEnabled" api:"required"`
-	AnalyticsEnabled bool            `json:"analyticsEnabled" api:"required"`
-	IsPrivate        bool            `json:"isPrivate" api:"required"`
-	LastPublished    int64           `json:"lastPublished" api:"required,nullable"`
-	LoginPortalUID   string          `json:"loginPortalUid" api:"required"`
-	Name             string          `json:"name" api:"required"`
-	PublishStatus    string          `json:"publishStatus" api:"required"`
-	Slug             string          `json:"slug" api:"required"`
-	UID              string          `json:"uid" api:"required"`
-	JSON             docsProjectJSON `json:"-"`
+	AccessGroups     interface{} `json:"accessGroups" api:"required"`
+	ActiveThemeID    string      `json:"activeThemeId" api:"required"`
+	AgentEnabled     bool        `json:"agentEnabled" api:"required"`
+	AnalyticsEnabled bool        `json:"analyticsEnabled" api:"required"`
+	IsPrivate        bool        `json:"isPrivate" api:"required"`
+	LastPublished    int64       `json:"lastPublished" api:"required,nullable"`
+	LoginPortalUID   string      `json:"loginPortalUid" api:"required"`
+	Name             string      `json:"name" api:"required"`
+	PublishStatus    string      `json:"publishStatus" api:"required"`
+	Slug             string      `json:"slug" api:"required"`
+	UID              string      `json:"uid" api:"required"`
+	// When a build a dependency caused goes live: the project's own setting, else the
+	// team's policy for production. `manual` holds it until `rollbackDocsPublish` sets
+	// it live.
+	Promotion DocsProjectPromotion `json:"promotion"`
+	JSON      docsProjectJSON      `json:"-"`
 }
 
 // docsProjectJSON contains the JSON metadata for the struct [DocsProject]
@@ -525,6 +529,7 @@ type docsProjectJSON struct {
 	PublishStatus    apijson.Field
 	Slug             apijson.Field
 	UID              apijson.Field
+	Promotion        apijson.Field
 	raw              string
 	ExtraFields      map[string]apijson.Field
 }
@@ -535,6 +540,21 @@ func (r *DocsProject) UnmarshalJSON(data []byte) (err error) {
 
 func (r docsProjectJSON) RawJSON() string {
 	return r.raw
+}
+
+type DocsProjectPromotion string
+
+const (
+	DocsProjectPromotionAutomatic DocsProjectPromotion = "automatic"
+	DocsProjectPromotionManual    DocsProjectPromotion = "manual"
+)
+
+func (r DocsProjectPromotion) IsKnown() bool {
+	switch r {
+	case DocsProjectPromotionAutomatic, DocsProjectPromotionManual:
+		return true
+	}
+	return false
 }
 
 type ActiveDeployment struct {
@@ -691,10 +711,29 @@ type ScalarDocUpdateProjectParams struct {
 	IsPrivate        param.Field[bool]        `json:"isPrivate"`
 	LoginPortalUID   param.Field[interface{}] `json:"loginPortalUid"`
 	Name             param.Field[string]      `json:"name"`
+	// When a build a dependency caused goes live: `automatic` on its own, `manual`
+	// when `rollbackDocsPublish` sets it live. A value equal to the team's policy for
+	// production is not stored, so the project keeps following the team.
+	Promotion param.Field[ScalarDocUpdateProjectParamsPromotion] `json:"promotion"`
 }
 
 func (r ScalarDocUpdateProjectParams) MarshalJSON() (data []byte, err error) {
 	return apijson.MarshalRoot(r)
+}
+
+type ScalarDocUpdateProjectParamsPromotion string
+
+const (
+	ScalarDocUpdateProjectParamsPromotionAutomatic ScalarDocUpdateProjectParamsPromotion = "automatic"
+	ScalarDocUpdateProjectParamsPromotionManual    ScalarDocUpdateProjectParamsPromotion = "manual"
+)
+
+func (r ScalarDocUpdateProjectParamsPromotion) IsKnown() bool {
+	switch r {
+	case ScalarDocUpdateProjectParamsPromotionAutomatic, ScalarDocUpdateProjectParamsPromotionManual:
+		return true
+	}
+	return false
 }
 
 type ScalarDocPublishProjectParams struct {

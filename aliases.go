@@ -46,3 +46,11 @@ const (
 type Timestamp = shared.Timestamp
 
 type UID = shared.UID
+
+// TimeoutError is the error a call fails with when a request times out: a timeout the SDK
+// set (option.WithRequestTimeout or a configured one, the bound on reading a response body, a
+// signed URL's or upload's own timeout) or a timeout the transport reports (connecting, the TLS
+// handshake, the wait for response headers), whose Duration is zero. Test for it with errors.As. It unwraps
+// to the failure the timeout caused and matches context.DeadlineExceeded with errors.Is. A deadline
+// or cancellation of the caller's own context is returned as the context's error instead.
+type TimeoutError = apierror.TimeoutError
